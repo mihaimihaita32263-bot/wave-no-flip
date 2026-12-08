@@ -82,6 +82,12 @@ static std::filesystem::path cbfPath(P const& p) {
     }
 }
 
+// plain binary write for std::filesystem paths (file::writeBinarySafe wants Geode's own path type in v6)
+static void cbfWriteFile(std::filesystem::path const& p, std::vector<uint8_t> const& data) {
+    std::ofstream out(p, std::ios::binary | std::ios::trunc);
+    out.write(reinterpret_cast<char const*>(data.data()), static_cast<std::streamsize>(data.size()));
+}
+
 // Geode v6: WebRequest::timeout takes an asp::Duration, not std::chrono
 template <class D>
 static D cbfSecsT(int n) {
@@ -6316,7 +6322,7 @@ namespace online {
                 std::filesystem::create_directories(dir, ec);
                 std::filesystem::remove(dir / fmt::format("{}.gdr", levelId), ec);
                 std::filesystem::remove(dir / fmt::format("{}.gdr.json", levelId), ec);
-                (void)file::writeBinarySafe(path, ByteSpan(best.data));
+                cbfWriteFile(path, best.data);
                 if (best.m.author.empty()) {
                     best.m.author = best.o.author;
                 }
@@ -6536,7 +6542,7 @@ namespace online {
             std::filesystem::create_directories(dir, ec);
             std::filesystem::remove(dir / fmt::format("{}.gdr", levelId), ec);
             std::filesystem::remove(dir / fmt::format("{}.gdr.json", levelId), ec);
-            (void)file::writeBinarySafe(dir / fmt::format("{}{}", levelId, json ? ".gdr.json" : ".gdr"), ByteSpan(data));
+            cbfWriteFile(dir / fmt::format("{}{}", levelId, json ? ".gdr.json" : ".gdr"), data);
             std::string credit = fmt::format("{} by {} ({}, GD {:.4f})", o.file, o.author.empty() ? m->author : o.author, o.source, m->gameVersion);
             Macro got = std::move(*m);
             queueInMainThread([got, credit, levelId, o] {
@@ -12497,7 +12503,7 @@ class $modify(BufPlayLayer, PlayLayer) {
         finishDrift(" (died)");
     }
 
-    bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
+    bool init(GJGameLevel* level, bool dontCreateObjects) {
         // v2.99.6: the last level was replaced without being quit (seen with Versus, which
         // opens levels on its own). Its nodes are already freed, and the new level can even
         // be created at the same address, so `buf.owner == this` matched during loading and
@@ -12506,7 +12512,7 @@ class $modify(BufPlayLayer, PlayLayer) {
         if (buf.owner) {
             forgetLeftLevel();
         }
-        if (!PlayLayer::init(level, useReplay, dontCreateObjects)) {
+        if (!PlayLayer::init(level, dontCreateObjects)) {
             return false;
         }
         dropGhosts();
